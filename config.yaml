@@ -1,0 +1,31 @@
+# crs-policy configuration — the single config file read by crs-policy.py.
+# It must be named config.yaml and sit next to crs-policy.py; no other file
+# is used. Precedence for every value: CLI flag > env var > this file > default.
+
+# CMS API base URL, including the /cms context path.
+base_url: ""
+
+# Tenant identifier (UUID). Required — fill this in.
+# userId is always the same as customer_id, so it is not configured separately.
+customer_id: ""
+
+# Audit metadata recorded on created rules/policies.
+created_by: ""
+
+# Cluster UUID to scope the policy to (clustersUuidSet).
+# Blank -> the policy is created with an empty clustersUuidSet.
+cluster_uuid: ""
+
+# NOTE: policy mode (audit vs enforce) is NOT configured here. It is derived
+# from the input policy itself — enforce if any rule action blocks/kills,
+# otherwise audit.
+
+# Optional bearer token for Authorization (leave blank if auth is not needed).
+token: ""
+
+# Skip TLS certificate verification for internal/self-signed certs.
+insecure: false
+
+# Directory for the apply/remove state files.
+# Empty -> <policy dir>/.crs-state
+state_dir: ""

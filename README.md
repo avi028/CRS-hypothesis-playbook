@@ -202,6 +202,116 @@ logic locally.
 - **Workload pods are self-driving** — each `pod.yaml` generates its
   activity on its own once applied; no exec into the pod is needed.
 
+## Pushing policies to CRS via the API (`crs-policy.py`)
+
+`crs-policy.py` applies / removes a lab's RuntimePolicy YAML through the
+Qualys CMS Front-Office CRS APIs (instead of `tetra` on the local agent).
+It is Python 3 standard library + PyYAML only (no `requests`/pip installs).
+
+### Prerequisites
+
+- PyYAML (`python3-yaml`) available on the host.
+- `config.yaml` filled in (at minimum `customer_id`) — see below.
+- Network reachability to the `base_url` host.
+
+### Command line
+
+The command line is deliberately minimal — only the **action**, the
+**policy file** (or `--all`), and `--dry-run`. Everything else lives in
+`config.yaml`.
+
+```bash
+# apply one lab: upload each rule, then create the policy referencing them
+python3 crs-policy.py apply  QCS-H01-host-file-access/policy-v2.yaml
+
+# remove one lab: delete the policy, then its rules (uses the saved state file)
+python3 crs-policy.py remove QCS-H01-host-file-access/policy-v2.yaml
+
+# --all: process every <lab>/policy-v2.yaml (H01–H20; TEMPLATE excluded).
+# Failures are reported per policy and the batch CONTINUES, then a summary is
+# printed (exit code is non-zero if any policy failed).
+python3 crs-policy.py apply  --all
+python3 crs-policy.py remove --all
+
+# --dry-run: print the exact calls and make no changes (works with --all too)
+python3 crs-policy.py apply QCS-H02-runtime-file-drift/policy-v2.yaml --dry-run
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `apply` / `remove` | the action (positional, required) |
+| `<policy.yaml>` | path to a RuntimePolicy YAML (positional; omit with `--all`) |
+| `--all` | process every `<lab>/policy-v2.yaml` next to the script |
+| `--dry-run` | print the calls, change nothing |
+
+With `--all` each policy prints a start banner and an `OK`/`FAILED` line, e.g.:
+
+```text
+===== [1/20] apply QCS-H01-host-file-access/policy-v2.yaml =====
+  rule 'host-path-read' -> <uuid>
+citi-h01-host-file-access -> <uuid>  (mode=audit)
+----- [1/20] OK: QCS-H01-host-file-access/policy-v2.yaml -----
+...
+===== summary: 20/20 apply OK =====
+```
+
+### Configuration — `config.yaml` only
+
+All configuration is read from a single file, **`config.yaml`**, that sits
+next to `crs-policy.py`. No other file name/location, no CLI flags and no env
+vars are consulted for these values.
+
+| Key | Meaning |
+| --- | --- |
+| `base_url` | CMS API base incl. the `/cms` context path |
+| `customer_id` | tenant UUID — **required** (`userId` is set to this same value) |
+| `created_by` | audit metadata stamped on created rules/policies |
+| `token` | optional `Authorization: Bearer` token (blank = no auth) |
+| `cluster_uuid` | cluster UUID for the policy's `clustersUuidSet` (blank → empty set) |
+| `insecure` | skip TLS verification for internal certs |
+| `state_dir` | where apply/remove state files go (blank → `<policy>/.crs-state`) |
+
+Two things are intentionally **not** configurable:
+
+- **URL API version** — fixed at `v1.1` (the CMS Front-Office API contract
+  version, the `/v1.1/` path segment). It is *not* the policy's `apiVersion`.
+- **Policy mode (audit/enforce)** — derived from the input policy itself:
+  enforce if any rule's `action` blocks/kills (`block`/`kill`/…), else audit.
+
+### How a policy maps onto the CRS APIs
+
+1. Every rule in the YAML (`spec.rules[]` for v2, one per doc for v1) is
+   uploaded via `POST /crs-rule`, which takes two parts:
+   - **`request` query param** — rule bookkeeping as JSON: `ruleType`,
+     `ruleCategory: CUSTOM`, `ruleName`, `ruleDescription`, `createdBy`,
+     `updatedBy`.
+   - **multipart `file`** (must be `.yaml`/`.yml`) — ONLY the rule logic
+     (`ruleMetadata` body): `matchFilePaths`/`matchBinaries`,
+     `fileOperation`, `action`.
+
+   It returns `{"uuid": "..."}`.
+2. `POST /crs-policy` creates the policy (`CrsPolicyRequest`) with
+   `policyName` from the YAML `metadata.name`, the new rule UUIDs in
+   `rulesUuidSet`, `policyMode` derived from the rules, and `clustersUuidSet`
+   from `config.yaml`'s `cluster_uuid` (empty when blank).
+3. The created UUIDs are saved to `<policy dir>/.crs-state/<name>.json` so
+   `remove` can tear everything down cleanly (falls back to name-matching via
+   `listPolicy`/`listRule` if the state file is gone).
+
+### Gotcha: `ruleMetadata` is stored as a JSON **string**
+
+Because the rule logic is uploaded as the file (rather than inlined in the
+`request` param), the server persists `ruleMetadata` as a JSON-encoded
+*string*, not a nested object:
+
+```json
+"ruleMetadata": "{\"matchFilePaths\":[{\"values\":[\"/QCS-H01/canary.txt\"],\"operator\":\"Postfix\"}],\"fileOperation\":\"read\",\"action\":\"audit\"}"
+```
+
+Reading the rule back and `json.loads`-ing that string yields exactly what
+was sent (verified round-trip), so no data is lost — but downstream consumers
+must `json.loads` the field instead of treating it as an object.
+
 ## Lab anatomy
 
 ```text
