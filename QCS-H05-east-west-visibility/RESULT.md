@@ -14,7 +14,7 @@ east-west path precisely. Connections by service name, resolved
 ClusterIP, and a literal IP are all recorded identically; the record
 always carries the resolved destination address.
 
-## What we did (k8s flow, `hypo-run.py`)
+## What we did (k8s flow, `crs-run.py`)
 
 - Applied `policy-v1.yaml` (`net-tcp-open` egress audit on :8080),
   waited for approval, ran `pod.yaml`, grepped the sensor logs.
@@ -85,4 +85,4 @@ points not covered".
 | `pod.yaml` | two namespaces, Service (pinned ClusterIP) + NetworkPolicy + client |
 | `RESULT.md` | this document |
 
-EC2 verification (`hypo-run.py --labs 5`, v1 mode, 2026-11-06): **PROVEN** — 12 matching events.
+EC2 verification (`crs-run.py --labs 5`, v1 mode, 2026-11-06): **PROVEN** — 12 matching events.

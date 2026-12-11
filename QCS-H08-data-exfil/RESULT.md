@@ -41,7 +41,7 @@ the sensor logged the script exec and then `curl` **with
 `parent=/tmp/citi-h08-upload.sh`**: same file, same destination,
 attributed *through the just-created script*.
 
-k8s run on the EC2 lab (`hypo-run.py --labs 8`, v1 mode, 2026-11-06):
+k8s run on the EC2 lab (`crs-run.py --labs 8`, v1 mode, 2026-11-06):
 **PROVEN** — 37 matching events (file + network + exec chain) in 54.3s.
 
 **Rate-limit caveat (verified live):** the v1 `net-tcp-open` policy

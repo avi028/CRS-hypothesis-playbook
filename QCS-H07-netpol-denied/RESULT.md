@@ -59,7 +59,7 @@ Also observed: ambient cluster traffic to :8080 (e.g. coredns →
 `127.0.0.1:8080`) matched the same policy — the rule is cluster-wide,
 not pod-scoped.
 
-`hypo-run.py --labs 7` (v1 mode, k8s backend, 2026-11-06): **PROVEN** —
+`crs-run.py --labs 7` (v1 mode, k8s backend, 2026-11-06): **PROVEN** —
 34 matching events (10 policy hits, 24 activity/process_exec) in 53.1s.
 
 ## Why this is valuable — and what it can't tell you

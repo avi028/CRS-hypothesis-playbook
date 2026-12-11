@@ -31,7 +31,7 @@ container + pod/namespace + timestamp):
 - write — both files written
 - open — including the read-back
 
-EC2 run (`hypo-run.py --labs 13`, v1 mode, 2026-11-06): **PROVEN** —
+EC2 run (`crs-run.py --labs 13`, v1 mode, 2026-11-06): **PROVEN** —
 13 matching events in 54.2s across both pods' monitored dirs. The
 workload sleeps 1s between `mkdir` and the file write so the v1
 `1s`/pod file-create rate limit keeps each event.

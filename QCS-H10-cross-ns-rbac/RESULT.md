@@ -29,7 +29,7 @@ the connection; the audit log proves the identity and the denial.
 
 ## What we observed
 
-Live on the EC2 cluster (2026-11-06), `hypo-run.py --labs 10` (v1
+Live on the EC2 cluster (2026-11-06), `crs-run.py --labs 10` (v1
 policies): **PROVEN — 20 matching events in 54.2s**, including the API
 connects landing **~2s apart, one per call**:
 

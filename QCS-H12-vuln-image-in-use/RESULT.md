@@ -30,7 +30,7 @@ event.
 - **B** (`citi-h12-unused`): **0 events** — same image, package present
   but never invoked → no runtime signal.
 
-EC2 run (`hypo-run.py --labs 12`, v1 mode, 2026-11-06): **PROVEN** —
+EC2 run (`crs-run.py --labs 12`, v1 mode, 2026-11-06): **PROVEN** —
 7 matching events in 51.8s, all on the used pod's chain.
 
 The full picture is a join: policy event (which binary matched) + exec

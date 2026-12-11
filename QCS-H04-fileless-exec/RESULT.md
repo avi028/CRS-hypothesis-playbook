@@ -17,7 +17,7 @@ inline/stdin show only the interpreter.
 **memfd fileless exec (the anonymous in-memory binary) is NOT covered in
 this release IT shall be supported in the next release**.
 
-## What we did (k8s flow, `hypo-run.py`)
+## What we did (k8s flow, `crs-run.py`)
 
 - Applied `policy-v1.yaml` (file-open on the canary + `net-tcp-open`
   egress audit), waited for approval, ran `pod.yaml`, grepped the sensor
@@ -128,4 +128,4 @@ is the planned next-release path.
 Raw TracingPolicy forms (`tracingpolicy*.yaml`, `policy-memfd-block.yaml`)
 were removed — memfd/fileless support is a **next-release** item.
 
-EC2 verification (`hypo-run.py --labs 4`, v1 mode, 2026-11-06): **PROVEN** — 26 matching events.
+EC2 verification (`crs-run.py --labs 4`, v1 mode, 2026-11-06): **PROVEN** — 26 matching events.

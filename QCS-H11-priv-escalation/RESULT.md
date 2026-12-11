@@ -52,7 +52,7 @@ The v2 process rule's job is only to flag the execs you care about.
 | Capability sets on the exec event contain CAP_SYS_ADMIN | yes | no (empty) |
 | Exec of the probe binary flagged (v2 rule / v1 file-open) | yes | yes (the rule watches the binary, not the privilege) |
 
-v1 run on the EC2 lab (`hypo-run.py --labs 11`, `file-open` on
+v1 run on the EC2 lab (`crs-run.py --labs 11`, `file-open` on
 `/usr/bin/id`, 2026-11-06): **PROVEN** — 9 events in 111.5s; the probe
 exec + file-open fired for the running pods and the exec stream carried
 the cap context. The restricted control pod failed to start

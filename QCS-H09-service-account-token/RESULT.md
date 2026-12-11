@@ -38,7 +38,7 @@ legs of the story with full workload attribution**:
 | Authorized API call | `Network Activity` connect → `10.96.0.1:443` (kubernetes.default) | binary `curl`, parent `sh`, pod/namespace/workload identity, full socket tuple |
 | Unauthorized API call | **Identical** `Network Activity` connect ~2s later | same attribution |
 
-**22 matching events in 54.1s** (`hypo-run.py --labs 9`, v1 policies —
+**22 matching events in 54.1s** (`crs-run.py --labs 9`, v1 policies —
 PROVEN). Every event joins cleanly: which workload touched the token,
 which process used it, and where it connected — without ever seeing the
 token bytes or the TLS request body.

@@ -19,7 +19,7 @@ would kill any open of a file at that location — far too wide a scope.
 **v2 can stop the script**: its process rule (`drift-block-exec`) kills the
 exec before the script's payload runs.
 
-## What we did (k8s two-phase flow, `hypo-run.py`)
+## What we did (k8s two-phase flow, `crs-run.py`)
 
 - **Audit phase**: applied `policy-v1.yaml` (5 v1 base-policy CRs:
   file-create/write/metadata/rename/delete on `/tmp/citi-h02/`), waited for
@@ -114,7 +114,7 @@ process rule.
 | `pod-enforce.yaml` | Enforcement-phase workload (exec + write attempts into the blocked dir) |
 | `RESULT.md` | This document |
 
-Two-phase flow: `sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 2 --yes` runs audit →
+Two-phase flow: `sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs 2 --yes` runs audit →
 enforcement automatically (v1 default; `--policy-mode v2` for v2).
 
-EC2 verification (`hypo-run.py --labs 2`, v1 mode, 2026-11-06): **PROVEN** — 16 matching events.
+EC2 verification (`crs-run.py --labs 2`, v1 mode, 2026-11-06): **PROVEN** — 16 matching events.

@@ -34,7 +34,7 @@ build — next release (H06 pattern).
 
 ## What we observed (correlated chain)
 
-EC2 run (`hypo-run.py --labs 18`, v1 mode, 2026-11-06): **PROVEN** —
+EC2 run (`crs-run.py --labs 18`, v1 mode, 2026-11-06): **PROVEN** —
 13 matching events in 52.2s covering the payload open, the chain-script
 exec chain, and the egress connect to the receiver.
 
