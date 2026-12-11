@@ -349,6 +349,27 @@ that rely on their entrypoint — the `httpd` receivers in H05/H07/H08/H17/
 H18 — keep their original image, since swapping it would run a different
 entrypoint and silently break the lab's server side.
 
+### Shell version (`hypo-run-events.sh`)
+
+A pure-shell port of the same tool — same flags, same five phases, same
+report format (`tool: hypo-run-events.sh`) — for environments without
+Python. Requires `bash` (associative arrays) plus the usual suspects:
+`awk`, `sed`, `grep`, `sort`, `curl`, `kubectl`, `docker`.
+
+```bash
+sudo ./hypo-run-events.sh --image registry/access/tools:latest
+sudo ./hypo-run-events.sh --image myimg --labs 1,3-5
+sudo ./hypo-run-events.sh --image myimg --labs all --dry-run
+```
+
+The YAML `command:`/`args:` extraction (block lists, block scalars, flow
+lists, `-c` script harvesting, comment/quote handling) is reimplemented
+in awk and produces the same required-tool lists as the Python version
+across all 20 labs. One documented approximation: the Python runner
+picks the test pod by *richest* command; the shell runner picks the first
+command-bearing Pod — equivalent in practice since pod readiness
+tolerates non-workload container failures.
+
 ## Lab anatomy
 
 ```text
