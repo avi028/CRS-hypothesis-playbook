@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # -*- shell-script -*-
 #
-# hypo-run-events.sh — pure-shell (bash + awk + sed + grep) port of
-# hypo-run-events.py. Runs citi-hypothesis labs on a live Qualys CRS cluster
+# crs-events.sh — pure-shell (bash + awk + sed + grep) port of
+# crs-events.py. Runs citi-hypothesis labs on a live Qualys CRS cluster
 # WITHOUT deploying policies: crs-policy.py owns them. This runner only
 # verifies the lab's policy exists on the CMS (listPolicy, matched by
 # policy name), then applies the lab's pod.yaml to generate events and
@@ -13,9 +13,9 @@
 #
 # USAGE
 # -----
-#     sudo ./hypo-run-events.sh --image registry/access/tools:latest
-#     sudo ./hypo-run-events.sh --image myimg --labs 1,3-5
-#     sudo ./hypo-run-events.sh --image myimg --labs all --dry-run
+#     sudo ./crs-events.sh --image registry/access/tools:latest
+#     sudo ./crs-events.sh --image myimg --labs 1,3-5
+#     sudo ./crs-events.sh --image myimg --labs all --dry-run
 #
 # PHASES (same as the Python version)
 #     1. preflight     docker, kubectl cluster, CMS config (config.yaml)
@@ -31,7 +31,7 @@
 # OPTIONS: --image --labs --labs-dir --events-file --run-dir --log-file
 #          --settle --timeout-cmd --timeout-poll --max-events
 #          --yes/--no-prompt --fail-fast --keep --dry-run --debug
-#          --no-color --version  (all also settable via HYPO_RUN_* env vars)
+#          --no-color --version  (all also settable via CRS_RUN_* env vars)
 #
 # EXIT CODES: 0 done | 1 preflight/env failure | 2 usage | 130 interrupted
 
@@ -41,32 +41,39 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUN_DIR_DEFAULT="/tmp/citi-labs"
 
 # --------------------------------------------------------------------------
-# config (CLI > env > default), mirroring hypo-run-events.py's build_cfg
+# config (CLI > env > default), mirroring crs-events.py's build_cfg
 # --------------------------------------------------------------------------
 
-IMAGE="${HYPO_RUN_IMAGE:-}"
-LABS_SEL="${HYPO_RUN_LABS:-}"
-LABS_DIR="${HYPO_RUN_LABS_DIR:-$SCRIPT_DIR}"
+# legacy env-var prefix kept working after the hypo-run -> crs rename
+for _k in $(compgen -e HYPO_RUN_); do
+    _n="CRS_RUN_${_k#HYPO_RUN_}"
+    eval "export $_n=\"\${$_n:-\$$_k}\""
+done
+unset _k _n
+
+IMAGE="${CRS_RUN_IMAGE:-}"
+LABS_SEL="${CRS_RUN_LABS:-}"
+LABS_DIR="${CRS_RUN_LABS_DIR:-$SCRIPT_DIR}"
 RUN_DIR="${RUN_DIR:-$RUN_DIR_DEFAULT}"
-EVENTS_FILE="${HYPO_RUN_EVENTS_FILE:-$RUN_DIR/events.jsonl}"
-LOG_FILE="${HYPO_RUN_LOG_FILE:-}"
-SETTLE="${HYPO_RUN_SETTLE:-5}"
-TIMEOUT_CMD="${HYPO_RUN_TIMEOUT_CMD:-30}"
-TIMEOUT_POLL="${HYPO_RUN_TIMEOUT_POLL:-60}"
-MAX_EVENTS="${HYPO_RUN_MAX_EVENTS:-20}"
-MAX_LOG_BYTES="${HYPO_RUN_MAX_LOG_BYTES:-20971520}"
+EVENTS_FILE="${CRS_RUN_EVENTS_FILE:-$RUN_DIR/events.jsonl}"
+LOG_FILE="${CRS_RUN_LOG_FILE:-}"
+SETTLE="${CRS_RUN_SETTLE:-5}"
+TIMEOUT_CMD="${CRS_RUN_TIMEOUT_CMD:-30}"
+TIMEOUT_POLL="${CRS_RUN_TIMEOUT_POLL:-60}"
+MAX_EVENTS="${CRS_RUN_MAX_EVENTS:-20}"
+MAX_LOG_BYTES="${CRS_RUN_MAX_LOG_BYTES:-20971520}"
 YES=0; FAIL_FAST=0; KEEP=0; DRY_RUN=0; DEBUG=0; NO_COLOR=0
 env_bool() { [ "${1:-}" = "1" ] || [ "${1:-}" = "true" ] || [ "${1:-}" = "yes" ]; }
-env_bool "${HYPO_RUN_YES:-}"       && YES=1
-env_bool "${HYPO_RUN_FAIL_FAST:-}" && FAIL_FAST=1
-env_bool "${HYPO_RUN_KEEP:-}"      && KEEP=1
-env_bool "${HYPO_RUN_DRY_RUN:-}"   && DRY_RUN=1
-env_bool "${HYPO_RUN_DEBUG:-}"     && DEBUG=1
-env_bool "${HYPO_RUN_NO_COLOR:-}${NO_COLOR:-}" && NO_COLOR=1
+env_bool "${CRS_RUN_YES:-}"       && YES=1
+env_bool "${CRS_RUN_FAIL_FAST:-}" && FAIL_FAST=1
+env_bool "${CRS_RUN_KEEP:-}"      && KEEP=1
+env_bool "${CRS_RUN_DRY_RUN:-}"   && DRY_RUN=1
+env_bool "${CRS_RUN_DEBUG:-}"     && DEBUG=1
+env_bool "${CRS_RUN_NO_COLOR:-}${NO_COLOR:-}" && NO_COLOR=1
 
 usage() {
     cat <<'USAGE'
-usage: hypo-run-events.sh --image IMG [--labs SEL] [options]
+usage: crs-events.sh --image IMG [--labs SEL] [options]
 
   --image IMG        pod image (required; prompted on a TTY)
   --labs SEL         selection: 1,3-5,7 or all (prompted on a TTY)
@@ -106,7 +113,7 @@ while [ $# -gt 0 ]; do
         --dry-run)      DRY_RUN=1; shift ;;
         --debug)        DEBUG=1; shift ;;
         --no-color)     NO_COLOR=1; shift ;;
-        --version)      echo "hypo-run-events.sh $VERSION"; exit 0 ;;
+        --version)      echo "crs-events.sh $VERSION"; exit 0 ;;
         -h|--help)      usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -188,7 +195,7 @@ run_to() {
 #   stage 1 — pull every command:/args: item out of the YAML (flow lists,
 #             block lists, and | / > block scalars, across all containers,
 #             initContainers, and pod template specs)
-#   stage 2 — the hypo-run-events token pipeline: strip comments, harvest
+#   stage 2 — the crs-events token pipeline: strip comments, harvest
 #             sh -c '...' / "..." bodies, drop quoted literals (keep spans
 #             containing $ or ` so $(...) still parses), split on ; & | ( )
 #             and newlines, first-token-of-statement with the keyword /
@@ -805,7 +812,7 @@ summarize_evidence_line() {
 }
 
 # --------------------------------------------------------------------------
-# selection (strict — same errors as parse_selection in hypo-run.py)
+# selection (strict — same errors as parse_selection in crs-run.py)
 # --------------------------------------------------------------------------
 
 sel_err=""
@@ -1055,11 +1062,11 @@ json_str() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/
 write_report() {  # exit_reason selection_str -> paths on stdout
     local reason="$1" sel="$2" ts base
     ts="$(date +%Y%m%d-%H%M%S)"
-    base="$RUN_DIR/hypo-run-events-$ts"
+    base="$RUN_DIR/crs-events-$ts"
     mkdir -p "$RUN_DIR"
     {
         printf '{\n'
-        printf '  "tool": "hypo-run-events.sh",\n  "version": "%s",\n' "$VERSION"
+        printf '  "tool": "crs-events.sh",\n  "version": "%s",\n' "$VERSION"
         printf '  "started_at": %s,\n  "finished_at": %s,\n' "$STARTED_AT" "$(date +%s)"
         printf '  "exit_reason": %s,\n' "$(json_str "$reason")"
         printf '  "image": %s,\n' "$(json_str "$IMAGE")"
@@ -1094,7 +1101,7 @@ write_report() {  # exit_reason selection_str -> paths on stdout
         printf '\n  ]\n}\n'
     } > "$base.json"
     {
-        printf '# hypo-run-events.sh report\n\n'
+        printf '# crs-events.sh report\n\n'
         printf -- '- finished: %s\n- exit: %s\n- image: %s\n\n' \
             "$(date)" "$reason" "$IMAGE"
         printf '## labs\n\n'
@@ -1144,7 +1151,7 @@ if [ -n "$LOG_FILE" ]; then
     fi
 fi
 
-log "hypo-run-events.sh $VERSION - $(date '+%Y-%m-%d %H:%M:%S')"
+log "crs-events.sh $VERSION - $(date '+%Y-%m-%d %H:%M:%S')"
 log "labs dir: $LABS_DIR | run dir: $RUN_DIR | events: $EVENTS_FILE"
 
 exit_reason="completed"

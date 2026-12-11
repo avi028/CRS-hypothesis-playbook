@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-hypo-run — run citi-hypothesis labs end-to-end on a live Qualys ebpf-agent host.
+crs-run — run citi-hypothesis labs end-to-end on a live Qualys ebpf-agent host.
 
 USAGE
 -----
-    sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py [options]
-    python3 hypo-run.py --dry-run
-    python3 hypo-run.py --labs 1,3-5,7          # non-interactive selection
+    sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py [options]
+    python3 crs-run.py --dry-run
+    python3 crs-run.py --labs 1,3-5,7          # non-interactive selection
 
 PHASES
     1. preflight  root, docker, go, python3, binaries, agent :54321, capture
@@ -45,7 +45,7 @@ OPTIONS
     --version             print version and exit
 
 ENVIRONMENT (all flags also settable via env)
-    HYPO_RUN_* mirrors every option above (e.g. HYPO_RUN_LABS_DIR).
+    CRS_RUN_* mirrors every option above (e.g. CRS_RUN_LABS_DIR).
     RUN_DIR, EBPF_AGENT, EBPF_OPERATOR, BPF_LIB are honored for setup.sh
     compatibility. Base branch check uses BASE_BRANCH (default
     release/v1.6-1-q5).
@@ -99,7 +99,7 @@ EXIT CODES
 10. docker fallback: when kubectl is absent or the cluster is unreachable,
     the tool falls back to running the lab's pod image via docker (parsed
     from pod.yaml); this is weaker evidence and is flagged as such.
-11. Single instance: fcntl.flock on $RUN_DIR/hypo-run.lock (O_EXCL
+11. Single instance: fcntl.flock on $RUN_DIR/crs-run.lock (O_EXCL
     fallback elsewhere); a concurrent run fails fast.
 12. k8s backend (default when a cluster answers): uses `kubectl` for
     apply/delete of policy.yaml and pod.yaml manifests, `kubectl get
@@ -128,6 +128,16 @@ from datetime import datetime
 from types import SimpleNamespace
 
 __version__ = "1.8.0"
+
+
+def _alias_legacy_env():
+    # legacy env-var prefix kept working after the hypo-run -> crs-run rename
+    for k, v in list(os.environ.items()):
+        if k.startswith("HYPO_RUN_"):
+            os.environ.setdefault("CRS_RUN_" + k[len("HYPO_RUN_"):], v)
+
+
+_alias_legacy_env()
 
 # --------------------------------------------------------------------------
 # constants / defaults
@@ -434,7 +444,7 @@ def acquire_lock(run_dir):
         os.makedirs(run_dir, exist_ok=True)
     except OSError:
         pass
-    lock_path = os.path.join(run_dir, "hypo-run.lock")
+    lock_path = os.path.join(run_dir, "crs-run.lock")
     if os.name == "posix":
         try:
             import fcntl
@@ -473,7 +483,7 @@ def release_lock():
         LOCK_FD = None
     if os.name != "posix" and CFG:
         try:
-            os.unlink(os.path.join(CFG.run_dir, "hypo-run.lock"))
+            os.unlink(os.path.join(CFG.run_dir, "crs-run.lock"))
         except OSError:
             pass
 
@@ -515,7 +525,7 @@ def env_int(name, default):
 
 def build_cfg(argv=None):
     p = argparse.ArgumentParser(
-        prog="hypo-run",
+        prog="crs-run",
         description="run citi-hypothesis labs end-to-end (preflight -> selection -> execution -> summary)",
         add_help=True,
     )
@@ -545,40 +555,40 @@ def build_cfg(argv=None):
                    help="policy form: v1 (default), v2, or auto (by CRS version)")
     p.add_argument("--setup-sensor", action="store_true",
                    help="install the CRS sensor chart per policy mode before running "
-                        "(v1 -> HYPO_RUN_CRS_DIR_V1, default /home/ubuntu/arnav/145; "
-                        "v2 -> HYPO_RUN_CRS_DIR_V2, default /home/ubuntu/arnav/146)")
+                        "(v1 -> CRS_RUN_CRS_DIR_V1, default /home/ubuntu/arnav/145; "
+                        "v2 -> CRS_RUN_CRS_DIR_V2, default /home/ubuntu/arnav/146)")
     p.add_argument("--no-color", action="store_true",
-                   help="disable ANSI colors (also honored: NO_COLOR, HYPO_RUN_NO_COLOR)")
-    p.add_argument("--version", action="version", version="hypo-run " + __version__)
+                   help="disable ANSI colors (also honored: NO_COLOR, CRS_RUN_NO_COLOR)")
+    p.add_argument("--version", action="version", version="crs-run " + __version__)
     args = p.parse_args(argv)
 
     cfg = SimpleNamespace(**DEFAULTS)
-    cfg.labs_dir = args.labs_dir or os.environ.get("HYPO_RUN_LABS_DIR") or os.path.dirname(os.path.abspath(__file__))
-    cfg.events_file = args.events_file or os.environ.get("HYPO_RUN_EVENTS_FILE")
-    cfg.log_file = args.log_file or os.environ.get("HYPO_RUN_LOG_FILE")
-    cfg.dry_run = args.dry_run or env_bool("HYPO_RUN_DRY_RUN")
-    cfg.debug = args.debug or args.verbose or env_bool("HYPO_RUN_DEBUG") or env_bool("HYPO_RUN_VERBOSE")
-    cfg.yes = args.yes or args.no_prompt or env_bool("HYPO_RUN_YES") or env_bool("HYPO_RUN_NO_PROMPT")
-    cfg.fail_fast = args.fail_fast or env_bool("HYPO_RUN_FAIL_FAST")
-    cfg.keep = args.keep or env_bool("HYPO_RUN_KEEP")
-    cfg.no_sudo = args.no_sudo or env_bool("HYPO_RUN_NO_SUDO")
-    cfg.timeout_cmd = args.timeout_cmd or env_int("HYPO_RUN_TIMEOUT_CMD", DEFAULTS["timeout_cmd"])
-    cfg.timeout_poll = args.timeout_poll or env_int("HYPO_RUN_TIMEOUT_POLL", DEFAULTS["timeout_poll"])
-    cfg.settle = args.settle if args.settle is not None else env_int("HYPO_RUN_SETTLE", DEFAULTS["settle"])
-    cfg.max_log_bytes = args.max_log_bytes or env_int("HYPO_RUN_MAX_LOG_BYTES", DEFAULTS["max_log_bytes"])
-    cfg.max_events = args.max_events or env_int("HYPO_RUN_MAX_EVENTS", DEFAULTS["max_events"])
-    cfg.labs = args.labs or os.environ.get("HYPO_RUN_LABS") or None
-    cfg.backend = (args.backend or os.environ.get("HYPO_RUN_BACKEND") or "auto").strip().lower()
+    cfg.labs_dir = args.labs_dir or os.environ.get("CRS_RUN_LABS_DIR") or os.path.dirname(os.path.abspath(__file__))
+    cfg.events_file = args.events_file or os.environ.get("CRS_RUN_EVENTS_FILE")
+    cfg.log_file = args.log_file or os.environ.get("CRS_RUN_LOG_FILE")
+    cfg.dry_run = args.dry_run or env_bool("CRS_RUN_DRY_RUN")
+    cfg.debug = args.debug or args.verbose or env_bool("CRS_RUN_DEBUG") or env_bool("CRS_RUN_VERBOSE")
+    cfg.yes = args.yes or args.no_prompt or env_bool("CRS_RUN_YES") or env_bool("CRS_RUN_NO_PROMPT")
+    cfg.fail_fast = args.fail_fast or env_bool("CRS_RUN_FAIL_FAST")
+    cfg.keep = args.keep or env_bool("CRS_RUN_KEEP")
+    cfg.no_sudo = args.no_sudo or env_bool("CRS_RUN_NO_SUDO")
+    cfg.timeout_cmd = args.timeout_cmd or env_int("CRS_RUN_TIMEOUT_CMD", DEFAULTS["timeout_cmd"])
+    cfg.timeout_poll = args.timeout_poll or env_int("CRS_RUN_TIMEOUT_POLL", DEFAULTS["timeout_poll"])
+    cfg.settle = args.settle if args.settle is not None else env_int("CRS_RUN_SETTLE", DEFAULTS["settle"])
+    cfg.max_log_bytes = args.max_log_bytes or env_int("CRS_RUN_MAX_LOG_BYTES", DEFAULTS["max_log_bytes"])
+    cfg.max_events = args.max_events or env_int("CRS_RUN_MAX_EVENTS", DEFAULTS["max_events"])
+    cfg.labs = args.labs or os.environ.get("CRS_RUN_LABS") or None
+    cfg.backend = (args.backend or os.environ.get("CRS_RUN_BACKEND") or "auto").strip().lower()
     if cfg.backend not in ("auto", "k8s", "operator"):
         p.error("--backend must be auto, k8s, or operator")
-    cfg.policy_mode = (args.policy_mode or os.environ.get("HYPO_RUN_POLICY_MODE") or "v1").strip().lower()
+    cfg.policy_mode = (args.policy_mode or os.environ.get("CRS_RUN_POLICY_MODE") or "v1").strip().lower()
     if cfg.policy_mode not in ("auto", "v1", "v2"):
         p.error("--policy-mode must be auto, v1, or v2")
-    cfg.setup_sensor = args.setup_sensor or env_bool("HYPO_RUN_SETUP_SENSOR")
-    cfg.no_color = (args.no_color or env_bool("HYPO_RUN_NO_COLOR")
+    cfg.setup_sensor = args.setup_sensor or env_bool("CRS_RUN_SETUP_SENSOR")
+    cfg.no_color = (args.no_color or env_bool("CRS_RUN_NO_COLOR")
                     or os.environ.get("NO_COLOR") is not None)
-    cfg.crs_dir_v1 = os.environ.get("HYPO_RUN_CRS_DIR_V1", "/home/ubuntu/arnav/145")
-    cfg.crs_dir_v2 = os.environ.get("HYPO_RUN_CRS_DIR_V2", "/home/ubuntu/arnav/146")
+    cfg.crs_dir_v1 = os.environ.get("CRS_RUN_CRS_DIR_V1", "/home/ubuntu/arnav/145")
+    cfg.crs_dir_v2 = os.environ.get("CRS_RUN_CRS_DIR_V2", "/home/ubuntu/arnav/146")
 
     cfg.repo_root = os.path.dirname(os.path.abspath(__file__))
     cfg.run_dir = os.environ.get("RUN_DIR", RUN_DIR_DEFAULT)
@@ -606,7 +616,7 @@ CFG = build_cfg()
 
 # --------------------------------------------------------------------------
 # k8s helpers (kubectl CLI): apply/delete manifests, exec into pods for the
-# sensor logs. hypo-run still does the parsing, the approval gate and the
+# sensor logs. crs-run still does the parsing, the approval gate and the
 # verdicts itself; kubectl is simply the interface to the cluster.
 # --------------------------------------------------------------------------
 
@@ -902,7 +912,7 @@ def preflight(labs, dry_run=False):
     if shutil.which("python3"):
         pf.add("OK", "python3 present")
     else:
-        pf.add("FAIL", "python3 missing", "hypo-run itself needs python3")
+        pf.add("FAIL", "python3 missing", "crs-run itself needs python3")
 
     # 3. binaries: distinguish not-installed from not-running.
     #    The k8s backend does not need the standalone binaries at all.
@@ -2582,7 +2592,7 @@ def build_report(results, started_at, finished_at, exit_reason, pf, selected, no
             "not_applied": [{"rule": a, "reason": b} for a, b in lr.not_applied],
         })
     return {
-        "tool": "hypo-run",
+        "tool": "crs-run",
         "version": __version__,
         "started_at": started_at,
         "finished_at": finished_at,
@@ -2608,7 +2618,7 @@ def write_report_atomic(report, path):
 
 def write_md_atomic(report, path):
     lines = []
-    lines.append("# hypo-run report")
+    lines.append("# crs-run report")
     lines.append("")
     lines.append("- started: %s" % report["started_at"])
     lines.append("- finished: %s (%s)" % (report["finished_at"], format_duration(report["duration_s"])))
@@ -2680,7 +2690,7 @@ def detect_stale_policies():
 # --------------------------------------------------------------------------
 
 def args_backend_label():
-    return os.environ.get("HYPO_RUN_BACKEND") or "auto"
+    return os.environ.get("CRS_RUN_BACKEND") or "auto"
 
 
 def detect_backend_label():
@@ -2714,7 +2724,7 @@ def main():
     signal.signal(signal.SIGINT, on_signal)
     signal.signal(signal.SIGTERM, on_signal)
 
-    log("hypo-run %s — %s" % (__version__, time.strftime("%Y-%m-%d %H:%M:%S")))
+    log("crs-run %s — %s" % (__version__, time.strftime("%Y-%m-%d %H:%M:%S")))
     log("repo root: %s | labs dir: %s | run dir: %s | events: %s"
         % (CFG.repo_root, CFG.labs_dir, CFG.run_dir, CFG.events_file))
     log("dry-run: %s | keep: %s | fail-fast: %s | settle: %ds | timeout-cmd: %ds | timeout-poll: %ds"
@@ -2732,7 +2742,7 @@ def main():
     # single instance
     lock = acquire_lock(CFG.run_dir)
     if lock is None:
-        logerr("[FAIL] another hypo-run instance is in progress (lock: %s/hypo-run.lock)"
+        logerr("[FAIL] another crs-run instance is in progress (lock: %s/crs-run.lock)"
                % CFG.run_dir)
         return 1
 
@@ -2924,7 +2934,7 @@ def main():
             report = build_report(results, started_at, finished_at, exit_reason, pf,
                                   selected, not_runnable, left_installed)
             ts = time.strftime("%Y%m%d-%H%M%S")
-            base = os.path.join(CFG.run_dir, "hypo-run-%s" % ts)
+            base = os.path.join(CFG.run_dir, "crs-run-%s" % ts)
             try:
                 write_report_atomic(report, base + ".json")
                 write_md_atomic(report, base + ".md")

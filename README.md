@@ -25,16 +25,16 @@ Three scripts, three jobs — pick by what you want to do:
 
 | Tool | What it does | When to use it |
 | --- | --- | --- |
-| `hypo-run.py` | **All-in-one lab runner.** Applies the lab's policy (CRD to the cluster), runs the workload pod, waits, cleans up. `--debug` adds a sensor-log evidence grep + PROVEN/NOT-PROVEN verdict. | Standard lab runs where the policy goes straight to the cluster and detections are reviewed in the Qualys UI. [Details](#running-the-labs) |
+| `crs-run.py` | **All-in-one lab runner.** Applies the lab's policy (CRD to the cluster), runs the workload pod, waits, cleans up. `--debug` adds a sensor-log evidence grep + PROVEN/NOT-PROVEN verdict. | Standard lab runs where the policy goes straight to the cluster and detections are reviewed in the Qualys UI. [Details](#running-the-labs) |
 | `crs-policy.py` | **Policy push/remove via the CMS API.** Uploads a lab's `policy-v2.yaml` rules and creates/removes the policy on CRS — no `tetra`, no cluster needed. | Managing policies on the CMS itself (v2 workflow; required for H01/H20 and the events runner below). [Details](#pushing-policies-to-crs-via-the-api-crs-policypy) |
-| `hypo-run-events.py` / `.sh` | **Events-only runner.** Verifies the lab's policy already exists on the CMS, then runs the workload pod under your own `--image` and greps the sensor log for evidence. Never touches policies. | Testing whether a specific image's toolset triggers an already-deployed policy. `.sh` is the same tool for hosts without Python. [Details](#generating-events-against-pre-applied-policies-hypo-run-eventspy) |
+| `crs-events.py` / `.sh` | **Events-only runner.** Verifies the lab's policy already exists on the CMS, then runs the workload pod under your own `--image` and greps the sensor log for evidence. Never touches policies. | Testing whether a specific image's toolset triggers an already-deployed policy. `.sh` is the same tool for hosts without Python. [Details](#generating-events-against-pre-applied-policies-crs-eventspy) |
 
 Typical usage:
 
 ```bash
 # run labs end-to-end (policy + pod), verdicts via UI or --debug evidence
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs all --yes
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 8 --yes --debug
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs all --yes
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs 8 --yes --debug
 
 # push all v2 policies to CRS, or one at a time; remove reverses it
 python3 crs-policy.py apply --all
@@ -42,17 +42,17 @@ python3 crs-policy.py apply QCS-H01-host-file-access/policy-v2.yaml
 python3 crs-policy.py remove --all
 
 # generate events against those CMS policies with your own image
-sudo python3 hypo-run-events.py --image registry/access/tools:latest --labs all --yes
-sudo ./hypo-run-events.sh       --image registry/access/tools:latest --labs all --yes
+sudo python3 crs-events.py --image registry/access/tools:latest --labs all --yes
+sudo ./crs-events.sh       --image registry/access/tools:latest --labs all --yes
 ```
 
 All three support `--dry-run` (plan only, zero side effects) and
 `--labs`-style selection where applicable. `crs-policy.py` and
-`hypo-run-events.*` share `config.yaml` for CMS credentials.
+`crs-events.*` share `config.yaml` for CMS credentials.
 
 ## Running the labs
 
-Everything runs through `hypo-run.py` — a self-contained runner (Python
+Everything runs through `crs-run.py` — a self-contained runner (Python
 stdlib only, no kubectl/helm/docker dependencies; it talks to the
 cluster through the Kubernetes REST API: kubeconfig auth, CRD create and
 status polling, pod logs, a minimal WebSocket exec client). Run it from
@@ -67,7 +67,7 @@ any host with admin access to the cluster.
     needed by H01, H20, and several v2-only legs)
 - Credentials able to create `RuntimePolicy` CRs, pods and namespaces,
   and read sensor pod logs in the `qualys` namespace
-- Python 3 for `hypo-run.py` (`sudo` on the cluster host; `--no-sudo`
+- Python 3 for `crs-run.py` (`sudo` on the cluster host; `--no-sudo`
   opts out)
 
 ### Run modes
@@ -78,16 +78,16 @@ All commands set `PYTHONDONTWRITEBYTECODE=1` so Python doesn't write
 **Dry run — plan only, zero side effects:**
 
 ```bash
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --dry-run               # preflight + plan for every lab
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --dry-run --labs 7      # plan just H07
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --dry-run               # preflight + plan for every lab
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --dry-run --labs 7      # plan just H07
 ```
 
 **Normal run (default) — execute the lab, review in the Qualys UI:**
 
 ```bash
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 2 --yes          # run H02
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 2-8 --yes        # run H02 through H08
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs all --yes        # every lab supported by the mode
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs 2 --yes          # run H02
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs 2-8 --yes        # run H02 through H08
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs all --yes        # every lab supported by the mode
 ```
 
 Each lab applies its policy, waits for the approval gate
@@ -99,15 +99,15 @@ print a verdict.
 **Debug run — evidence grep + a verdict per lab:**
 
 ```bash
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 8 --yes --debug
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs all --yes --debug --log-file run.log
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs 8 --yes --debug
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs all --yes --debug --log-file run.log
 ```
 
 `--debug` adds verbose logging plus the evidence stage: it greps the
 sensor pod's log for policy-name / rule-id / workload-activity matches
 (time-windowed to the lab, so a previous run's events are never
 counted), prints a per-lab verdict (**PROVEN / NOT-PROVEN / SKIPPED /
-ABORTED**), and the consolidated `hypo-run-<ts>.{json,md}` reports carry
+ABORTED**), and the consolidated `crs-run-<ts>.{json,md}` reports carry
 the evidence counts. Use it when you want machine-checked evidence
 rather than a UI review.
 
@@ -120,7 +120,7 @@ summaries** (`FILE`/`EXEC`/`NET`/`POLICY` — event type, status, ns/pod/
 container, file or connection, process, matching policy, hook call)
 extracted from the payload JSON, not the raw dump.
 
-**Interactive:** `sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py` — pick labs, confirm each.
+**Interactive:** `sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py` — pick labs, confirm each.
 
 ### Policy modes: v1 (default), v2, auto
 
@@ -133,10 +133,10 @@ extracted from the payload JSON, not the raw dump.
 | `auto` | per lab | picks the form by each lab's minimum CRS version |
 
 ```bash
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 1 --yes                     # H01 -> "not supported in v1"
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 1 --yes --policy-mode v2    # H01 runs (v2-only lab)
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs all --yes --policy-mode v2  # v2 sweep
-sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs all --yes --policy-mode v2 --setup-sensor
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs 1 --yes                     # H01 -> "not supported in v1"
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs 1 --yes --policy-mode v2    # H01 runs (v2-only lab)
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs all --yes --policy-mode v2  # v2 sweep
+sudo PYTHONDONTWRITEBYTECODE=1 python3 crs-run.py --labs all --yes --policy-mode v2 --setup-sensor
 ```
 
 - A lab whose policy form is missing reports `not supported in v1/v2`
@@ -149,7 +149,7 @@ sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs all --yes --policy-mod
 
 ```bash
 kubectl apply -f citi-hypothesis/QCS-H08-data-exfil/policy-v1.yaml
-# wait for the approval gate — the same signal hypo-run polls:
+# wait for the approval gate — the same signal crs-run polls:
 kubectl get runtimepolicy <policy-name> -o jsonpath='{.status.state}'   # -> Applied
 kubectl apply -f citi-hypothesis/QCS-H08-data-exfil/pod.yaml
 # evidence (in-pod sensor log — rotates in minutes, grep promptly):
@@ -173,10 +173,10 @@ attribution).
   aggressively** — events can be gone in minutes; `--debug` greps it
   automatically inside the lab window.
 - Consolidated reports (JSON + Markdown, written atomically) land in
-  `$RUN_DIR/hypo-run-<timestamp>.{json,md}`. The JSON stores counts, not
+  `$RUN_DIR/crs-run-<timestamp>.{json,md}`. The JSON stores counts, not
   evidence lines.
 
-### Key flags (all also settable via `HYPO_RUN_*` env vars)
+### Key flags (all also settable via `CRS_RUN_*` env vars)
 
 | Flag | Meaning |
 | ------ | --------- |
@@ -214,8 +214,8 @@ unless `--keep`.
 
 Exit codes: `0` done, `1` preflight/env failure, `2` usage, `130`
 interrupted (Ctrl+C; second Ctrl+C exits immediately). A pidfile lock
-prevents concurrent runs. Run `python3 hypo-run.py --help` for the full
-usage; `test-hypo-run.py` exercises the selection/parsing/event-matching
+prevents concurrent runs. Run `python3 crs-run.py --help` for the full
+usage; `test-crs-run.py` exercises the selection/parsing/event-matching
 logic locally.
 
 ### Kubernetes notes for these labs
@@ -343,18 +343,18 @@ Reading the rule back and `json.loads`-ing that string yields exactly what
 was sent (verified round-trip), so no data is lost — but downstream consumers
 must `json.loads` the field instead of treating it as an object.
 
-## Generating events against pre-applied policies (`hypo-run-events.py`)
+## Generating events against pre-applied policies (`crs-events.py`)
 
-`hypo-run.py` deploys the policy and the pod together. `hypo-run-events.py`
+`crs-run.py` deploys the policy and the pod together. `crs-events.py`
 is for the split workflow where policies are owned by `crs-policy.py`: it
 never touches the policy — it only verifies the lab's policy already exists
 on the CMS, then applies the lab's `pod.yaml` to generate the events and
 greps the sensor log for evidence.
 
 ```bash
-sudo python3 hypo-run-events.py --image registry/access/tools:latest
-sudo python3 hypo-run-events.py --image myimg --labs 1,3-5
-sudo python3 hypo-run-events.py --image myimg --labs all --dry-run
+sudo python3 crs-events.py --image registry/access/tools:latest
+sudo python3 crs-events.py --image myimg --labs 1,3-5
+sudo python3 crs-events.py --image myimg --labs all --dry-run
 ```
 
 Phases:
@@ -369,10 +369,10 @@ Phases:
 3. **Policy check** — `listPolicy` on the CMS must contain the lab's
    `policy-v2.yaml` `metadata.name`; missing policies print the exact
    `crs-policy.py apply` command to fix them and the lab is excluded.
-4. **Selection** — single / range / comma list / `all`, like `hypo-run.py`.
+4. **Selection** — single / range / comma list / `all`, like `crs-run.py`.
 5. **Execution** — per lab: patched pod manifest → `kubectl apply` →
    settle → evidence grep → verdict → pod deleted (policy untouched).
-   Reports land in `--run-dir` (`hypo-run-events-*.json` / `.md`).
+   Reports land in `--run-dir` (`crs-events-*.json` / `.md`).
 
 Image-swap detail: the patched manifest replaces the image **only on
 containers with an explicit `command`/`args`** (the workloads). Containers
@@ -380,17 +380,17 @@ that rely on their entrypoint — the `httpd` receivers in H05/H07/H08/H17/
 H18 — keep their original image, since swapping it would run a different
 entrypoint and silently break the lab's server side.
 
-### Shell version (`hypo-run-events.sh`)
+### Shell version (`crs-events.sh`)
 
 A pure-shell port of the same tool — same flags, same five phases, same
-report format (`tool: hypo-run-events.sh`) — for environments without
+report format (`tool: crs-events.sh`) — for environments without
 Python. Requires `bash` (associative arrays) plus the usual suspects:
 `awk`, `sed`, `grep`, `sort`, `curl`, `kubectl`, `docker`.
 
 ```bash
-sudo ./hypo-run-events.sh --image registry/access/tools:latest
-sudo ./hypo-run-events.sh --image myimg --labs 1,3-5
-sudo ./hypo-run-events.sh --image myimg --labs all --dry-run
+sudo ./crs-events.sh --image registry/access/tools:latest
+sudo ./crs-events.sh --image myimg --labs 1,3-5
+sudo ./crs-events.sh --image myimg --labs all --dry-run
 ```
 
 The YAML `command:`/`args:` extraction (block lists, block scalars, flow
@@ -417,7 +417,7 @@ citi-hypothesis/<LAB-NAME>/
 Every lab also ships `policy-v1.yaml`: the same detection in the legacy
 `qualys.com/v1` schema (`spec.base-policy`, `monitor-*`/`match-binaries`,
 and `action`). One document per base-policy — v1 has no rule list. On
-the cluster it is applied with `kubectl` (or hypo-run); the conversion
+the cluster it is applied with `kubectl` (or crs-run); the conversion
 webhook + operator translate it into hooks.
 
 v1 differences vs v2 (verified by these labs):
@@ -434,7 +434,7 @@ v1 differences vs v2 (verified by these labs):
   next-release items.
 
 Copy `citi-hypothesis/TEMPLATE/` to start a new lab: write the hypothesis,
-add the policy + pod manifests, run it on the cluster with hypo-run, then
+add the policy + pod manifests, run it on the cluster with crs-run, then
 record the outcome in `RESULT.md` — plain language, verdict up front.
 
 ## RuntimePolicy v2 capability
@@ -588,7 +588,7 @@ expressed in v1 it is flagged in the lab's policy file and listed here:
 v1 has **no process-exec base-policy**, so a v1 policy name alone never
 matches a process *detection payload* — only operator lifecycle lines
 ("Adding policy …", "Successfully added policy …"). To judge process
-labs honestly in v1 mode, `hypo-run.py` (v1.1.0) additionally greps
+labs honestly in v1 mode, `crs-run.py` (v1.1.0) additionally greps
 **activity tokens** — the workload's runtime script paths, lab markers,
 and the v1 `monitor-paths` from `pod.yaml` — against the base sensor's
 policy-free `process_exec` stream ("New process added to tree: …",

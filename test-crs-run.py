@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Corner-case tests for hypo-run.py (run locally: python3 test-hypo-run.py)."""
+"""Corner-case tests for crs-run.py (run locally: python3 test-crs-run.py)."""
 import importlib.util
 import json
 import os
@@ -7,7 +7,7 @@ import shutil
 import sys
 import tempfile
 
-spec = importlib.util.spec_from_file_location("hyporun", "hypo-run.py")
+spec = importlib.util.spec_from_file_location("hyporun", "crs-run.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
@@ -268,7 +268,7 @@ def rc(args, env=None):
     e["RUN_DIR"] = tempfile.mkdtemp(prefix="hypo-rc-")
     if env:
         e.update(env)
-    p = subprocess.run([sys.executable, "hypo-run.py"] + args, capture_output=True, text=True, env=e)
+    p = subprocess.run([sys.executable, "crs-run.py"] + args, capture_output=True, text=True, env=e)
     return p.returncode, p.stdout + p.stderr
 
 c, out = rc(["--labs", "7-3", "--dry-run"])

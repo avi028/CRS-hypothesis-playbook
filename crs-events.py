@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-hypo-run-events — run citi-hypothesis labs on a live Qualys CRS cluster
+crs-events — run citi-hypothesis labs on a live Qualys CRS cluster
 WITHOUT deploying policies.
 
 Policies are owned by crs-policy.py: they are expected to have been applied
@@ -12,9 +12,9 @@ greps the sensor logs for evidence.
 
 USAGE
 -----
-    sudo python3 hypo-run-events.py --image registry/access/tools:latest
-    sudo python3 hypo-run-events.py --image myimg --labs 1,3-5
-    sudo python3 hypo-run-events.py --image myimg --labs all --dry-run
+    sudo python3 crs-events.py --image registry/access/tools:latest
+    sudo python3 crs-events.py --image myimg --labs 1,3-5
+    sudo python3 crs-events.py --image myimg --labs all --dry-run
 
 PHASES
     1. preflight     docker, kubectl cluster, CMS config (config.yaml), PyYAML
@@ -53,7 +53,7 @@ EXIT CODES
 
 DESIGN
 ------
-Reuses hypo-run.py (importlib) for output, subprocess, k8s, evidence and
+Reuses crs-run.py (importlib) for output, subprocess, k8s, evidence and
 report plumbing, and crs-policy.py for config.yaml + the CMS HTTP layer —
 the tricky logic stays single-source. Patched pod manifests (user image
 substituted for every container) are written to the run dir.
@@ -77,7 +77,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 def _load_module(alias, filename):
     """Import a sibling script with a hyphenated filename."""
     saved = sys.argv
-    sys.argv = [filename]          # hypo-run parses argv at import time
+    sys.argv = [filename]          # crs-run parses argv at import time
     try:
         spec = importlib.util.spec_from_file_location(
             alias, os.path.join(SCRIPT_DIR, filename))
@@ -88,7 +88,7 @@ def _load_module(alias, filename):
         sys.argv = saved
 
 
-hr = _load_module("hypo_run_lib", "hypo-run.py")       # lab/k8s/evidence engine
+hr = _load_module("crs_run_lib", "crs-run.py")       # lab/k8s/evidence engine
 crsp = _load_module("crs_policy_lib", "crs-policy.py")  # config.yaml + CMS http
 
 log = hr.log
@@ -109,7 +109,7 @@ RUN_DIR_DEFAULT = "/tmp/citi-labs"
 
 def build_cfg(argv=None):
     p = argparse.ArgumentParser(
-        prog="hypo-run-events",
+        prog="crs-events",
         description="run citi-hypothesis labs against pre-applied CRS policies "
                     "(no policy deployment; image + policy checks first)")
     p.add_argument("--image", default=None,
@@ -131,33 +131,33 @@ def build_cfg(argv=None):
     p.add_argument("--debug", action="store_true")
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--version", action="version",
-                   version="hypo-run-events " + __version__)
+                   version="crs-events " + __version__)
     args = p.parse_args(argv)
 
     cfg = SimpleNamespace()
-    cfg.image = args.image or os.environ.get("HYPO_RUN_IMAGE")
-    cfg.labs = args.labs or os.environ.get("HYPO_RUN_LABS")
-    cfg.labs_dir = (args.labs_dir or os.environ.get("HYPO_RUN_LABS_DIR")
+    cfg.image = args.image or os.environ.get("CRS_RUN_IMAGE")
+    cfg.labs = args.labs or os.environ.get("CRS_RUN_LABS")
+    cfg.labs_dir = (args.labs_dir or os.environ.get("CRS_RUN_LABS_DIR")
                     or SCRIPT_DIR)
     cfg.run_dir = args.run_dir or os.environ.get("RUN_DIR", RUN_DIR_DEFAULT)
     cfg.events_file = (args.events_file
-                       or os.environ.get("HYPO_RUN_EVENTS_FILE")
+                       or os.environ.get("CRS_RUN_EVENTS_FILE")
                        or os.path.join(cfg.run_dir, "events.jsonl"))
-    cfg.log_file = args.log_file or os.environ.get("HYPO_RUN_LOG_FILE")
+    cfg.log_file = args.log_file or os.environ.get("CRS_RUN_LOG_FILE")
     cfg.settle = (args.settle if args.settle is not None
-                  else int(os.environ.get("HYPO_RUN_SETTLE", 5)))
+                  else int(os.environ.get("CRS_RUN_SETTLE", 5)))
     cfg.timeout_cmd = args.timeout_cmd or int(
-        os.environ.get("HYPO_RUN_TIMEOUT_CMD", 30))
+        os.environ.get("CRS_RUN_TIMEOUT_CMD", 30))
     cfg.timeout_poll = args.timeout_poll or int(
-        os.environ.get("HYPO_RUN_TIMEOUT_POLL", 60))
+        os.environ.get("CRS_RUN_TIMEOUT_POLL", 60))
     cfg.max_events = args.max_events or int(
-        os.environ.get("HYPO_RUN_MAX_EVENTS", 20))
-    cfg.yes = args.yes or args.no_prompt or hr.env_bool("HYPO_RUN_YES")
-    cfg.fail_fast = args.fail_fast or hr.env_bool("HYPO_RUN_FAIL_FAST")
-    cfg.keep = args.keep or hr.env_bool("HYPO_RUN_KEEP")
-    cfg.dry_run = args.dry_run or hr.env_bool("HYPO_RUN_DRY_RUN")
-    cfg.debug = args.debug or hr.env_bool("HYPO_RUN_DEBUG")
-    cfg.no_color = (args.no_color or hr.env_bool("HYPO_RUN_NO_COLOR")
+        os.environ.get("CRS_RUN_MAX_EVENTS", 20))
+    cfg.yes = args.yes or args.no_prompt or hr.env_bool("CRS_RUN_YES")
+    cfg.fail_fast = args.fail_fast or hr.env_bool("CRS_RUN_FAIL_FAST")
+    cfg.keep = args.keep or hr.env_bool("CRS_RUN_KEEP")
+    cfg.dry_run = args.dry_run or hr.env_bool("CRS_RUN_DRY_RUN")
+    cfg.debug = args.debug or hr.env_bool("CRS_RUN_DEBUG")
+    cfg.no_color = (args.no_color or hr.env_bool("CRS_RUN_NO_COLOR")
                     or os.environ.get("NO_COLOR") is not None)
     return cfg
 
@@ -166,7 +166,7 @@ CFG = build_cfg()
 
 
 def sync_hr_cfg():
-    """Push our settings into the reused hypo-run module (its helpers read
+    """Push our settings into the reused crs-run module (its helpers read
     hr.CFG). Backend is always k8s; evidence grep always on (that is the
     point of this runner)."""
     hr.CFG.backend = "k8s"
@@ -565,7 +565,7 @@ def main():
     signal.signal(signal.SIGINT, hr.on_signal)
     signal.signal(signal.SIGTERM, hr.on_signal)
 
-    log("hypo-run-events %s - %s" % (__version__,
+    log("crs-events %s - %s" % (__version__,
                                    time.strftime("%Y-%m-%d %H:%M:%S")))
     log("labs dir: %s | run dir: %s | events: %s"
         % (CFG.labs_dir, CFG.run_dir, CFG.events_file))
@@ -804,10 +804,10 @@ def main():
         report = hr.build_report(results, started_at, finished_at,
                                  exit_reason, pf, selected, not_runnable,
                                  left_installed)
-        report["tool"] = "hypo-run-events"
+        report["tool"] = "crs-events"
         report["version"] = __version__
         ts = time.strftime("%Y%m%d-%H%M%S")
-        base = os.path.join(CFG.run_dir, "hypo-run-events-%s" % ts)
+        base = os.path.join(CFG.run_dir, "crs-events-%s" % ts)
         try:
             os.makedirs(CFG.run_dir, exist_ok=True)
             hr.write_report_atomic(report, base + ".json")

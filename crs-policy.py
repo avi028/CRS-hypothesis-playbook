@@ -27,7 +27,7 @@ API base (overridable):
 
 DEPENDENCIES
 ------------
-Python 3 standard library + PyYAML (python3-yaml), matching hypo-run.py.
+Python 3 standard library + PyYAML (python3-yaml), matching crs-run.py.
 No `requests`/pip install — HTTP is done with urllib.
 
 COMMAND LINE
