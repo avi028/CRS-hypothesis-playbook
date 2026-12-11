@@ -19,6 +19,37 @@ the Qualys runtime sensor.
 (CRS 1.45). H01 and H20 are v2-only (CRS 1.46). See
 [Verified results](#verified-results).
 
+## The tools at a glance
+
+Three scripts, three jobs — pick by what you want to do:
+
+| Tool | What it does | When to use it |
+| --- | --- | --- |
+| `hypo-run.py` | **All-in-one lab runner.** Applies the lab's policy (CRD to the cluster), runs the workload pod, waits, cleans up. `--debug` adds a sensor-log evidence grep + PROVEN/NOT-PROVEN verdict. | Standard lab runs where the policy goes straight to the cluster and detections are reviewed in the Qualys UI. [Details](#running-the-labs) |
+| `crs-policy.py` | **Policy push/remove via the CMS API.** Uploads a lab's `policy-v2.yaml` rules and creates/removes the policy on CRS — no `tetra`, no cluster needed. | Managing policies on the CMS itself (v2 workflow; required for H01/H20 and the events runner below). [Details](#pushing-policies-to-crs-via-the-api-crs-policypy) |
+| `hypo-run-events.py` / `.sh` | **Events-only runner.** Verifies the lab's policy already exists on the CMS, then runs the workload pod under your own `--image` and greps the sensor log for evidence. Never touches policies. | Testing whether a specific image's toolset triggers an already-deployed policy. `.sh` is the same tool for hosts without Python. [Details](#generating-events-against-pre-applied-policies-hypo-run-eventspy) |
+
+Typical usage:
+
+```bash
+# run labs end-to-end (policy + pod), verdicts via UI or --debug evidence
+sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs all --yes
+sudo PYTHONDONTWRITEBYTECODE=1 python3 hypo-run.py --labs 8 --yes --debug
+
+# push all v2 policies to CRS, or one at a time; remove reverses it
+python3 crs-policy.py apply --all
+python3 crs-policy.py apply QCS-H01-host-file-access/policy-v2.yaml
+python3 crs-policy.py remove --all
+
+# generate events against those CMS policies with your own image
+sudo python3 hypo-run-events.py --image registry/access/tools:latest --labs all --yes
+sudo ./hypo-run-events.sh       --image registry/access/tools:latest --labs all --yes
+```
+
+All three support `--dry-run` (plan only, zero side effects) and
+`--labs`-style selection where applicable. `crs-policy.py` and
+`hypo-run-events.*` share `config.yaml` for CMS credentials.
+
 ## Running the labs
 
 Everything runs through `hypo-run.py` — a self-contained runner (Python
