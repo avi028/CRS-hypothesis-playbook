@@ -312,6 +312,43 @@ Reading the rule back and `json.loads`-ing that string yields exactly what
 was sent (verified round-trip), so no data is lost — but downstream consumers
 must `json.loads` the field instead of treating it as an object.
 
+## Generating events against pre-applied policies (`hypo-run-events.py`)
+
+`hypo-run.py` deploys the policy and the pod together. `hypo-run-events.py`
+is for the split workflow where policies are owned by `crs-policy.py`: it
+never touches the policy — it only verifies the lab's policy already exists
+on the CMS, then applies the lab's `pod.yaml` to generate the events and
+greps the sensor log for evidence.
+
+```bash
+sudo python3 hypo-run-events.py --image registry/access/tools:latest
+sudo python3 hypo-run-events.py --image myimg --labs 1,3-5
+sudo python3 hypo-run-events.py --image myimg --labs all --dry-run
+```
+
+Phases:
+
+1. **Preflight** — docker, kubectl cluster, sensor pod, `config.yaml`
+   (CMS credentials — the same file `crs-policy.py` reads).
+2. **Image check** — `--image` is required (prompted on a TTY). The script
+   extracts every executable each lab's `pod.yaml` invokes, runs the image
+   once (`docker run --rm --entrypoint sh <image>` probing `command -v`),
+   and marks labs whose tools are missing as **not supported by this
+   image** — they are excluded from selection.
+3. **Policy check** — `listPolicy` on the CMS must contain the lab's
+   `policy-v2.yaml` `metadata.name`; missing policies print the exact
+   `crs-policy.py apply` command to fix them and the lab is excluded.
+4. **Selection** — single / range / comma list / `all`, like `hypo-run.py`.
+5. **Execution** — per lab: patched pod manifest → `kubectl apply` →
+   settle → evidence grep → verdict → pod deleted (policy untouched).
+   Reports land in `--run-dir` (`hypo-run-events-*.json` / `.md`).
+
+Image-swap detail: the patched manifest replaces the image **only on
+containers with an explicit `command`/`args`** (the workloads). Containers
+that rely on their entrypoint — the `httpd` receivers in H05/H07/H08/H17/
+H18 — keep their original image, since swapping it would run a different
+entrypoint and silently break the lab's server side.
+
 ## Lab anatomy
 
 ```text
